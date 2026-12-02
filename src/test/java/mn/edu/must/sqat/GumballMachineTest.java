@@ -183,4 +183,15 @@ class GumballMachineTest {
     void ctor_negative_throws() {
         assertThrows(IllegalArgumentException.class, () -> new GumballMachine(-1));
     }
+
+    // ---- Хэсэг D1: регресс тест — checker-ийн ХАМГИЙН БОГИНО сөрөг жишээ ----
+    // results/checker-bug.txt: эхний бохь=1, [insertCoin, turnCrank] -> SOLD_OUT, hasCoin=true (I3 зөрчигдсөн)
+    @Test
+    void regression_oneGumball_insertCoin_turnCrank_soldOutWithoutCoin() {
+        GumballMachine m = new GumballMachine(1);
+        assertTrue(m.insertCoin());
+        assertTrue(m.turnCrank());
+        assertMachine(m, SOLD_OUT, 0, 1);
+        assertFalse(m.hasCoin(), "I3: hasCoin <=> state == READY — SOLD_OUT-д зоос үлдэх ёсгүй");
+    }
 }

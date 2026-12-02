@@ -26,7 +26,7 @@ Starter commit: `8b730fc` — `src/main/.../GumballMachine.java`-г зөвхөн
 - [x] Хэсэг A — Mermaid FSM (13 шилжилт + эхлэлийн 2)
 - [x] Хэсэг B — шилжилтийн 100% хамралттай тестүүд (17 тест, бүгд ногоон)
 - [x] Хэсэг C — мини bounded model checker (4095 дараалал, 196 зөрчилтэй, хамгийн богино сөрөг жишээ гүн 2)
-- [ ] Хэсэг D — регресс тест (улаан) → засвар → дахин баталгаажуулалт
+- [ ] Хэсэг D — D1 регресс тест улаан (18 тест, 1 унасан) → D2 засвар → дахин баталгаажуулалт
 - [ ] Дүгнэлт
 
 ## Хэсэг A: FSM (Mermaid)
@@ -152,3 +152,36 @@ mvn test -Dtest=ExplorerTest -Dstyle.color=never 2>&1 | tee results/checker-bug.
 **Яагаад Хэсэг B үүнийг алдсан бэ.** `t08_ready_turnCrank_lastGumball_toSoldOut` тест яг ЭНЭ дарааллыг гүйцэтгэдэг (`ready(1)` = `new GumballMachine(1)` + `insertCoin`, дараа нь `turnCrank`) бөгөөд `true`, `SOLD_OUT`, `gumballs=0`, `dispensed=1` — бүгд зөв гарсан. Тестийн oracle-ыг T8-ын шошгоос («бохь гаргана») авсан тул `hasCoin`-ийг шалгаагүй; спецификацийн шилжилтийн жагсаалт turnCrank-ийн үед `hasCoin`-ийг дурддаггүй, түүнийг зөвхөн инвариант I3 холбодог. Өөрөөр хэлбэл шилжилтийн хамралт алдаатай мөрийг АЖИЛЛУУЛСАН ч зөв зүйлийг ШАЛГААГҮЙ; checker харин I3-ыг дараалал бүрийн төгсгөлд шалгадаг тул шууд барьсан. Зөрчлийн тоо гүнээр 1 → 7 → 35 → 153 болж өсдөг нь «хуурмаг зоос» нэг удаа үүссэн бол дараагийн event-үүдээр арилахгүй үргэлжилдгийг харуулна (жишээ нь дараа нь `refill(2)` хийвэл `IDLE` + `hasCoin=true`).
 
 **Iterative deepening-ийн ач холбогдол.** Гүнийг 0, 1, 2, … гэж өсгөж хайсан тул эхний олдсон зөрчил (гүн 2) нь хамгийн богино. Харин шууд 5 урттай дарааллуудыг ижил дарааллаар (эхний бохь 0-ээс) DFS-ээр шалгаж эхний зөрчил дээр зогссон бол эхний бохь 0, `[refill(2), insertCoin, turnCrank, insertCoin, turnCrank]` гэсэн 5 алхамтай жишээ гарах байсан (Python-оор ижил логикоор дуурайж шалгасан) — алдааны жинхэнэ шалтгаан болох «сүүлийн бохийг гаргах» алхам дотор нь нуугдаж, ойлгоход хэцүү болно.
+
+## Хэсэг D: Алдааг засах ба дахин баталгаажуулах
+
+### Шинжилгээ
+
+Сөрөг жишээний сүүлийн алхам `turnCrank` нь `READY → SOLD_OUT` (T8) шилжилт. Кодыг харахад `turnCrank()`-ийн хоёр салбарын зөвхөн `gumballs > 0` (→ IDLE) салбарт `hasCoin = false` бичигдсэн, `else` (→ SOLD_OUT) салбарт **`hasCoin` талбар «мартагдсан»** — зоос бохь гаргахад зарцуулагдсан ч машин SOLD_OUT төлөвт «зоостой» хэвээр үлддэг (I3 зөрчил).
+
+### D1: Регресс тест (засварын ӨМНӨ улаан)
+
+Засахаасаа өмнө сөрөг жишээг `GumballMachineTest`-д энгийн JUnit тест болгон нэмсэн:
+
+```java
+@Test
+void regression_oneGumball_insertCoin_turnCrank_soldOutWithoutCoin() {
+    GumballMachine m = new GumballMachine(1);
+    assertTrue(m.insertCoin());
+    assertTrue(m.turnCrank());
+    assertMachine(m, SOLD_OUT, 0, 1);
+    assertFalse(m.hasCoin(), "I3: hasCoin <=> state == READY — SOLD_OUT-д зоос үлдэх ёсгүй");
+}
+```
+
+```bash
+mvn test -Dtest=GumballMachineTest -Dstyle.color=never 2>&1 | tee results/mvn-test-regression-red.txt
+```
+
+`results/mvn-test-regression-red.txt` — **BUILD FAILURE**, `Tests run: 18, Failures: 1, Errors: 0, Skipped: 0`:
+
+```
+GumballMachineTest.regression_oneGumball_insertCoin_turnCrank_soldOutWithoutCoin:195 I3: hasCoin <=> state == READY — SOLD_OUT-д зоос үлдэх ёсгүй ==> expected: <false> but was: <true>
+```
+
+Үлдсэн 17 тест (Хэсэг B) ногоон хэвээр — зөвхөн регресс тест унасан, өөрөөр хэлбэл алдаа бодитой бөгөөд сөрөг жишээгээр давтагдахуйц.
