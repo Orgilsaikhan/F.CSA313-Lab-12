@@ -26,7 +26,7 @@ Starter commit: `8b730fc` — `src/main/.../GumballMachine.java`-г зөвхөн
 - [x] Хэсэг A — Mermaid FSM (13 шилжилт + эхлэлийн 2)
 - [x] Хэсэг B — шилжилтийн 100% хамралттай тестүүд (17 тест, бүгд ногоон)
 - [x] Хэсэг C — мини bounded model checker (4095 дараалал, 196 зөрчилтэй, хамгийн богино сөрөг жишээ гүн 2)
-- [ ] Хэсэг D — D1 регресс тест улаан (18 тест, 1 унасан) → D2 засвар → дахин баталгаажуулалт
+- [x] Хэсэг D — D1 регресс тест улаан (18 тест, 1 унасан) → D2 засвар → checker 4095 / 0 зөрчил, 19/19 ногоон
 - [ ] Дүгнэлт
 
 ## Хэсэг A: FSM (Mermaid)
@@ -185,3 +185,50 @@ GumballMachineTest.regression_oneGumball_insertCoin_turnCrank_soldOutWithoutCoin
 ```
 
 Үлдсэн 17 тест (Хэсэг B) ногоон хэвээр — зөвхөн регресс тест унасан, өөрөөр хэлбэл алдаа бодитой бөгөөд сөрөг жишээгээр давтагдахуйц.
+
+### D2: Засвар (`src/main` зөвхөн энэ commit-д өөрчлөгдсөн)
+
+`hasCoin = false`-г `if`-ээс өмнө гаргаж, хоёр салбарт (IDLE ба SOLD_OUT) хоёуланд нь хамаатай болгосон:
+
+```diff
+@@ -60,8 +60,8 @@ public class GumballMachine {
+         if (state != State.READY) return false;
+         gumballs--;
+         dispensed++;
++        hasCoin = false;   // зоос зарцуулагдсан — аль ч салбарт (IDLE/SOLD_OUT) READY-гээс гарна
+         if (gumballs > 0) {
+-            hasCoin = false;
+             state = State.IDLE;
+         } else {
+             state = State.SOLD_OUT;
+```
+
+```bash
+mvn test -Dtest=ExplorerTest -Dstyle.color=never 2>&1 | tee results/checker-clean.txt
+mvn clean test -Dstyle.color=never 2>&1 | tee results/mvn-test-final.txt
+```
+
+`results/checker-clean.txt` — **BUILD SUCCESS**, `Tests run: 1, Failures: 0`:
+
+```
+гүн 0: шалгасан    3 дараалал, зөрчилтэй    0
+гүн 1: шалгасан   12 дараалал, зөрчилтэй    0
+гүн 2: шалгасан   48 дараалал, зөрчилтэй    0
+гүн 3: шалгасан  192 дараалал, зөрчилтэй    0
+гүн 4: шалгасан  768 дараалал, зөрчилтэй    0
+гүн 5: шалгасан 3072 дараалал, зөрчилтэй    0
+------------------------------------------------------------
+НИЙТ шалгасан дараалал: 4095 (хоосон дарааллыг хасвал 4092)
+Зөрчилтэй дараалал: 0  (I1: 0, I2: 0, I3: 0)
+Сөрөг жишээ олдсонгүй: гүн 5 хүртэл зөрчилгүй
+```
+
+`results/mvn-test-final.txt` — **BUILD SUCCESS**: `GumballMachineTest` 18 тест (регресс орно) + `ExplorerTest` 1 тест → `Tests run: 19, Failures: 0, Errors: 0, Skipped: 0`.
+
+| | Засварын өмнө | Засварын дараа |
+|---|---|---|
+| Регресс тест `regression_oneGumball_...` | **улаан** — `expected: <false> but was: <true>` (`results/mvn-test-regression-red.txt`) | **ногоон** (`results/mvn-test-final.txt`) |
+| Checker: шалгасан / зөрчилтэй | 4095 / **196** (`results/checker-bug.txt`) | 4095 / **0** (`results/checker-clean.txt`) |
+| Бүх тест | 18-аас 1 унасан | 19 / 19 ногоон |
+
+**«Гүн 5-д зөрчилгүй» = баталгаа мөн үү?** Үгүй — энэ нь зөвхөн шалгасан хязгаарлагдмал орон зайн (эхний бохь 0/1/3, `refill`-ийн ганц утга 2, 5 хүртэлх урттай дараалал, зөвхөн I1–I3) дотор зөрчил байхгүй гэсэн баталгаа; урт дараалал, өөр эхлэл, өөр аргумент, бичээгүй шинж чанарын тухай юу ч хэлэхгүй. Жишээ нь засварласан кодонд ч `new GumballMachine(1).refill(Integer.MAX_VALUE)` нь int overflow-оор `gumballs = -2147483648` болж I1-ийг зөрчдөг (jshell-ээр шалгасан) — checker `refill(2)`-оос өөр аргумент оролдохгүй тул үүнийг хэзээ ч олохгүй. Энэ машины зан төлөв зөвхөн (төлөв, hasCoin, gumballs ∈ {0, 1, ≥2})-оос хамаардаг тул «жижиг хүрээний таамаглал» (small scope hypothesis) итгэл нэмдэг ч энэ нь checker-ийн гаргасан нотолгоо биш, миний гараар хийсэн дүгнэлт.
